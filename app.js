@@ -228,28 +228,40 @@ if (heroEl) {
   heroEl.insertAdjacentHTML('afterend', `<div class="ticker" aria-hidden="true"><div class="tr">${one}${one}</div></div>`);
 }
 
-/* порошковая пыль в герое */
-if (heroEl && !RM) {
-  const cv = document.createElement('canvas'); heroEl.prepend(cv);
-  const x = cv.getContext('2d'); let W=0,H=0, dpr=Math.min(devicePixelRatio||1,2), parts=[], run=true;
-  const cols = [[226,83,3],[255,140,60],[250,202,48],[255,255,255]];
-  const rs=()=>{W=heroEl.clientWidth;H=heroEl.clientHeight;cv.width=W*dpr;cv.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0)};
+/* порошковая пыль: герой и шапки страниц */
+const DUST = {rgb:null};
+function powder(host, N){
+  const cv=document.createElement('canvas'); host.prepend(cv);
+  const x=cv.getContext('2d'); let W=0,H=0,dpr=Math.min(devicePixelRatio||1,2),run=true;
+  const cols=[[226,83,3],[255,140,60],[250,202,48],[255,255,255]];
+  const rs=()=>{W=host.clientWidth;H=host.clientHeight;cv.width=W*dpr;cv.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0)};
   rs(); addEventListener('resize',rs);
-  const N = innerWidth<700 ? 60 : 130;
-  for(let i=0;i<N;i++) parts.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.8+.3,vx:Math.random()*.35+.05,vy:-(Math.random()*.25+.03),a:Math.random()*.5+.1,c:cols[Math.random()*4|0],p:Math.random()*6});
-  new IntersectionObserver(([e])=>{run=e.isIntersecting; if(run) loop();}).observe(heroEl);
+  const parts=[]; for(let i=0;i<N;i++){const c=cols[Math.random()*4|0];parts.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.8+.3,vx:Math.random()*.35+.05,vy:-(Math.random()*.25+.03),a:Math.random()*.5+.1,c:c.slice(),base:c,p:Math.random()*6})}
+  new IntersectionObserver(([e])=>{run=e.isIntersecting; if(run) loop();}).observe(host);
   function loop(){
     if(!run) return;
     x.clearRect(0,0,W,H);
     for(const p of parts){
       p.x+=p.vx; p.y+=p.vy; p.p+=.02;
       if(p.x>W+10) p.x=-10; if(p.y<-10){p.y=H+10;p.x=Math.random()*W}
+      const tg = (DUST.rgb && p.base!==cols[3]) ? DUST.rgb : p.base;
+      for(let k=0;k<3;k++) p.c[k]+=(tg[k]-p.c[k])*.04;
       const al=p.a*(.6+.4*Math.sin(p.p));
-      x.beginPath(); x.fillStyle=`rgba(${p.c[0]},${p.c[1]},${p.c[2]},${al})`; x.arc(p.x,p.y,p.r,0,7); x.fill();
+      x.beginPath(); x.fillStyle=`rgba(${p.c[0]|0},${p.c[1]|0},${p.c[2]|0},${al})`; x.arc(p.x,p.y,p.r,0,7); x.fill();
     }
     requestAnimationFrame(loop);
   }
 }
+if(!RM){
+  if(heroEl) powder(heroEl, innerWidth<700?60:130);
+  document.querySelectorAll('.ph-hd').forEach(h=>{ h.insertAdjacentHTML('afterbegin','<div class="glow"></div>'); powder(h, innerWidth<700?40:90); });
+}
+/* полоска RAL внизу шапок внутренних страниц */
+document.querySelectorAll('.ph-hd').forEach(h=>{ if(document.body.dataset.page==='privacy') return;
+  h.insertAdjacentHTML('beforeend','<div class="fan" data-fan2></div>');
+  const set=[8,10,5,11,14,7,1,3,12,13,6,0];
+  h.querySelector('[data-fan2]').innerHTML=set.map((i,k)=>{const p=P[i];return `<a href="catalog.html" style="--k:${k};--sw:${p.chrome?'linear-gradient(115deg,#6d7278,#f4f6f8 35%,#8a9097 60%,#e9ecef)':p.hex}" aria-label="${name(p)}"></a>`}).join('');
+});
 
 /* параллакс фото в шапках + полоса прогресса */
 const pImgs = [...document.querySelectorAll('.hero>img,.ph-hd>img')];
@@ -293,4 +305,35 @@ document.addEventListener('click',e=>{
   e.preventDefault(); document.body.classList.add('leave'); setTimeout(()=>location.href=h,300);
 });
 addEventListener('pageshow',()=>document.body.classList.remove('leave'));
+
+/* 3D-наклон карточек + цвет пыли/свечения в шапке под цвет карточки */
+const glow=document.querySelector('.ph-hd .glow');
+const hexRgb=h=>{const n=parseInt(h.slice(1),16);return [n>>16,n>>8&255,n&255]};
+if(!RM && matchMedia('(hover:hover)').matches){
+  document.querySelectorAll('.card').forEach(c=>{
+    c.addEventListener('pointerenter',()=>{
+      c.classList.add('tilt');
+      const sw=getComputedStyle(c.querySelector('.chip')).getPropertyValue('--sw').trim();
+      if(/^#[0-9a-f]{6}$/i.test(sw)){ DUST.rgb=hexRgb(sw); if(glow){const [r,g,b]=DUST.rgb;glow.style.setProperty('--g',`rgba(${r},${g},${b},.5)`)} }
+    });
+    c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect(),px=(e.clientX-r.left)/r.width-.5,py=(e.clientY-r.top)/r.height-.5;
+      c.style.transform=`perspective(900px) rotateY(${px*10}deg) rotateX(${-py*10}deg) translateY(-6px)`});
+    c.addEventListener('pointerleave',()=>{c.classList.remove('tilt');c.style.transform='';});
+  });
+}
+
+/* анимация карточек при смене фильтра / поиска */
+const fl2=document.getElementById('filters'), q2=document.getElementById('q');
+const repop=()=>{ if(RM) return; let k=0; document.querySelectorAll('#grid .card').forEach(c=>{ if(c.style.display==='none') return; c.classList.remove('pop'); void c.offsetWidth; c.style.setProperty('--d',(k++*0.04)+'s'); c.classList.add('pop'); }); };
+if(fl2) fl2.addEventListener('click',e=>{ if(e.target.closest('button')) requestAnimationFrame(repop); });
+if(q2) q2.addEventListener('input',()=>requestAnimationFrame(repop));
+
+/* иконки рисуются линией */
+document.querySelectorAll('.step .ic svg,.ibox h3 svg,.cline .ic svg,.eyebrow+svg').forEach(s=>{
+  s.classList.add('draw'); s.querySelectorAll('path,circle,rect').forEach(el=>el.setAttribute('pathLength','1'));
+  if(!s.closest('.rv')){ io.observe(s); s.classList.add('rv'); s.style.opacity=1; s.style.transform='none'; }
+});
+
+/* метка на карте */
+document.querySelectorAll('.map').forEach(m=>m.insertAdjacentHTML('afterbegin','<div class="pin"><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.3 7 13 7 13s7-7.7 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></div>'));
 }
